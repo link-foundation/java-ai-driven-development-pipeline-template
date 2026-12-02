@@ -117,11 +117,15 @@ test('Dependabot proposes Maven, GitHub Actions and pre-commit updates weekly wi
   }
 });
 
-test('plugin versions stay in properties and requireMavenVersion stays a range', () => {
+test('plugin versions stay in properties and the Maven floor matches the wrapper', () => {
   const pom = readRepositoryFile('pom.xml');
   const plugins = [...pom.matchAll(/<plugin>([\s\S]*?)<\/plugin>/g)].map(match => match[1].replace(/<configuration>[\s\S]*?<\/configuration>/g, ''));
   for (const plugin of plugins) assert.match(plugin, /<version>\$\{[\w.-]+\.version\}<\/version>/);
-  assert.match(pom, /<requireMavenVersion>\s*<version>\[3\.10\.0,\)<\/version>/);
+  const floor = pom.match(/<requireMavenVersion>\s*<version>\[(\d+\.\d+\.\d+),\)<\/version>/);
+  const wrapper = readRepositoryFile('.mvn', 'wrapper', 'maven-wrapper.properties');
+  const distribution = wrapper.match(/^distributionUrl=.*\/apache-maven-(\d+\.\d+\.\d+)-bin\.zip$/m);
+  assert.ok(floor && distribution, 'Maven must use an open-ended range and an exact wrapper version');
+  assert.equal(floor[1], distribution[1]);
 });
 
 test('the security workflow audits Maven dependencies and plugins on PRs, main, and a schedule', () => {

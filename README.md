@@ -8,7 +8,7 @@ A production-ready Java project template designed for AI-driven development work
 
 ## Features
 
-- **Java 27 Support**: Tested with Java 27.0.1 on Linux, macOS and Windows
+- **Java 27 Support**: Tested with Java 27.0.1.1 on Linux, macOS and Windows
 - **Comprehensive Testing**: JUnit 6 with parameterized tests and coverage reporting
 - **Code Quality Tools**:
   - Spotless (Google Java Format) for consistent formatting
@@ -40,8 +40,8 @@ git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
 cd YOUR_REPO
 
 # Verify prerequisites
-java --version    # Should be 27.0.1+
-./mvnw --version     # Should be 3.10.0+
+java --version    # Should be 27.0.1.1+
+./mvnw --version     # Should be 3.10.2+
 
 # Build and test
 ./mvnw clean verify
@@ -203,7 +203,7 @@ the third attempt it fails with a "Hosted runner not acquired" error and the
 ### Test Matrix
 
 - **Operating Systems**: Linux, macOS, Windows
-- **Java Version**: 27.0.1
+- **Java Version**: 27.0.1.1
 
 ### Release Process
 

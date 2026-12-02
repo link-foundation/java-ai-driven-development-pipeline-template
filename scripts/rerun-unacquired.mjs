@@ -18,8 +18,6 @@
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 export const NOT_ACQUIRED = 'was not acquired by Runner';
 export const MAX_ATTEMPTS = 3;
@@ -90,7 +88,7 @@ function integer(name) {
   return value;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     const repository = process.env.REPOSITORY;
     if (!/^[\w.-]+\/[\w.-]+$/.test(repository || '')) throw new Error('REPOSITORY must be owner/name');

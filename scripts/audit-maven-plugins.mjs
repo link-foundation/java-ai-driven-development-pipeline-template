@@ -11,7 +11,6 @@
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const OSV_QUERY_BATCH = 'https://api.osv.dev/v1/querybatch';
 const DEFAULT_PLUGIN_GROUP = 'org.apache.maven.plugins';
@@ -114,7 +113,7 @@ export async function auditArtifacts(artifacts, query = osvQueryBatch) {
     .filter(finding => finding.ids.length);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     const pomPath = resolve(process.argv[2] || 'pom.xml');
     const declared = collectBuildArtifacts(readFileSync(pomPath, 'utf8'));

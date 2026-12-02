@@ -17,8 +17,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 ### Prerequisites
 
 - **Java 27+**: Required for building and running the project
-- **Maven 3.10.0+**: Build tool and dependency manager
-- **Node.js 26.13.1+ or Bun 1.4.4**: For running CI/CD scripts
+- **Maven 3.10.2+**: Build tool and dependency manager
+- **Node.js 26.14.0+ or Bun 1.4.5**: For running CI/CD scripts
 - **Git**: Version control
 - **pre-commit** (optional): For automated pre-commit hooks
 
@@ -33,8 +33,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 2. **Verify Java and Maven versions**:
 
    ```bash
-   java --version    # Should be 27.0.1+
-   ./mvnw --version     # Should be 3.10.0+
+   java --version    # Should be 27.0.1.1+
+   ./mvnw --version     # Should be 3.10.2+
    ```
 3. **Install dependencies and build**:
 
