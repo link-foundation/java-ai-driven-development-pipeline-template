@@ -11,7 +11,6 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 const stableVersion = /^v?\d+\.\d+\.\d+$/;
 const OUTDATED = 'outdated';
@@ -181,7 +180,7 @@ export function report(problems, count) {
   return { exitCode, lines, summary: `${summary.join('\n')}\n` };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (import.meta.main) {
   try {
     const directory = process.env.CI_DEPENDENCIES_WORKFLOW_DIRECTORY || resolve(import.meta.dirname, '..', '.github', 'workflows');
     const dependencies = collectDependencies(directory);

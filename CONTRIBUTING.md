@@ -17,8 +17,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 ### Prerequisites
 
 - **Java 27+**: Required for building and running the project
-- **Maven 3.10.0+**: Build tool and dependency manager
-- **Node.js 26.13.1+ or Bun 1.4.4**: For running CI/CD scripts
+- **Maven 3.10.2+**: Build tool and dependency manager
+- **Node.js 26.14.0+ or Bun 1.4.5**: For running CI/CD scripts
 - **Git**: Version control
 - **pre-commit** (optional): For automated pre-commit hooks
 
@@ -33,8 +33,8 @@ Thank you for your interest in contributing! This document provides guidelines a
 2. **Verify Java and Maven versions**:
 
    ```bash
-   java --version    # Should be 27.0.1+
-   ./mvnw --version     # Should be 3.10.0+
+   java --version    # Should be 27.0.1.1+
+   ./mvnw --version     # Should be 3.10.2+
    ```
 3. **Install dependencies and build**:
 
@@ -128,10 +128,18 @@ SHAs, digests or checksums and lookup errors always fail.
 Keep every Maven plugin version in a `pom.xml` property and keep
 `requireMavenVersion` a range, so Dependabot can bump plugins safely.
 
+Spotless resolves its formatter dependencies in separate classpaths. Keep the
+exact Maven artifact relocations in `.mvn/maven.config` in sync with those
+classpaths when updating a formatter. The security workflow audits the resolved
+plugin and formatter coordinates.
+
 ```bash
 node --test scripts/*.test.mjs experiments/*.test.mjs
 GH_TOKEN="$(gh auth token)" GITHUB_EVENT_NAME=pull_request node scripts/check-ci-dependencies.mjs
-node scripts/audit-maven-plugins.mjs pom.xml
+rm -f target/resolved-artifacts.txt
+./mvnw dependency:list dependency:resolve-plugins -Prelease -DexcludeArtifactIds=maven-site-plugin -DoutputFile=target/resolved-artifacts.txt -DappendOutput=true -B -ntp
+./mvnw spotless:check -B -ntp -X -l target/spotless-resolution.log
+node scripts/audit-maven-plugins.mjs pom.xml target/resolved-artifacts.txt target/spotless-resolution.log
 osv-scanner scan source -L pom.xml
 ```
 

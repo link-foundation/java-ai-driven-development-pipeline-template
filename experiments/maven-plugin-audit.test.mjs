@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { auditArtifacts, collectBuildArtifacts, collectResolvedArtifacts } from '../scripts/audit-maven-plugins.mjs';
+import { auditArtifacts, collectBuildArtifacts, collectFormatterArtifacts, collectResolvedArtifacts } from '../scripts/audit-maven-plugins.mjs';
 
 const pom = `<project>
   <properties>
@@ -93,4 +93,18 @@ The following plugins have been resolved:
   ]);
   assert.throws(() => collectResolvedArtifacts('no resolved artifacts'), /no artifacts/);
   assert.throws(() => collectResolvedArtifacts('org.example:bad:jar:[1,2)'), /Invalid/);
+});
+
+test('audits Spotless formatter transitives from the actual resolution log', async () => {
+  const log = '\n[DEBUG] Dependency collection stats\n' +
+    '[DEBUG] Resolved artifact: com.google.guava:guava:jar:33.6.0-jre < central (https://repo.maven.apache.org/maven2, default, releases)\n' +
+    '[DEBUG] Resolved artifact: org.jsoup:jsoup:jar:1.15.4 < central (https://repo.maven.apache.org/maven2, default, releases)\n';
+  const artifacts = collectFormatterArtifacts(log);
+  assert.deepEqual(artifacts, [
+    { name: 'com.google.guava:guava', version: '33.6.0-jre' },
+    { name: 'org.jsoup:jsoup', version: '1.15.4' },
+  ]);
+  const findings = await auditArtifacts(artifacts, async queries => queries.map(() => ({ vulns: [{ id: 'TEST' }] })));
+  assert.deepEqual(findings.map(({ name }) => name), ['com.google.guava:guava', 'org.jsoup:jsoup']);
+  assert.throws(() => collectFormatterArtifacts('[INFO] BUILD SUCCESS'), /no formatter artifacts/);
 });
