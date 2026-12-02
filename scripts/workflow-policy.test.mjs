@@ -137,7 +137,8 @@ test('the security workflow audits Maven dependencies and plugins on PRs, main, 
   assert.match(security, /curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 20/);
   assert.match(security, /sha256sum --check --strict/);
   assert.match(security, /osv-scanner scan source -L pom\.xml/);
-  assert.match(security, /node scripts\/audit-maven-plugins\.mjs pom\.xml/);
+  assert.match(security, /\.\/mvnw spotless:check .* -X -l target\/spotless-resolution\.log/);
+  assert.match(security, /node scripts\/audit-maven-plugins\.mjs pom\.xml target\/resolved-artifacts\.txt target\/spotless-resolution\.log/);
   assert.match(security, /persist-credentials: false/);
 });
 

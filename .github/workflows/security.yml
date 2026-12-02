@@ -70,9 +70,11 @@ jobs:
       - name: Audit Maven build plugins (all severities)
         # OSV-Scanner omits plugin dependencies. Maven resolves the actual test
         # and plugin trees, including release signing, for the supplemental audit.
+        # Spotless resolves separate formatter classpaths when its goals run.
         # site is not used or declared by this project: resolve-plugins includes
         # this unused super-POM tool even though it is not a jar lifecycle plugin.
         run: |
           node --test experiments/maven-plugin-audit.test.mjs
           ./mvnw dependency:list dependency:resolve-plugins -Prelease -DexcludeArtifactIds=maven-site-plugin -DoutputFile=target/resolved-artifacts.txt -DappendOutput=true -B -ntp
-          node scripts/audit-maven-plugins.mjs pom.xml target/resolved-artifacts.txt
+          ./mvnw spotless:check -B -ntp -X -l target/spotless-resolution.log
+          node scripts/audit-maven-plugins.mjs pom.xml target/resolved-artifacts.txt target/spotless-resolution.log

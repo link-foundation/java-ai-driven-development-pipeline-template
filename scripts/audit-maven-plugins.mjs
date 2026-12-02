@@ -3,10 +3,9 @@
  * Audit the Maven build plugins in pom.xml against OSV (https://osv.dev).
  *
  * OSV-Scanner resolves pom.xml <dependencies> and their transitive closure, but it
- * does not read <build><plugins>, plugin <dependencies>, or the google-java-format
- * version that Spotless downloads. This script queries OSV for exactly those
- * coordinates and the optional Maven resolution report, so advisories in plugin
- * transitives and the complete project/test tree also fail the security audit.
+ * does not read <build><plugins>, plugin <dependencies>, or Spotless's isolated
+ * formatter classpaths. This script audits those coordinates and the resolved
+ * Maven reports, including plugin transitives and the project/test tree.
  * Every severity counts: any known advisory exits 1.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -90,6 +89,13 @@ export function collectResolvedArtifacts(report) {
   return [...artifacts.values()];
 }
 
+/** Parse the actual formatter coordinates logged by Spotless's Maven resolver in debug mode. */
+export function collectFormatterArtifacts(log) {
+  const coordinates = [...log.matchAll(/^\[DEBUG\] Resolved artifact: (\S+) < /gm)].map(match => match[1]);
+  if (!coordinates.length) throw new Error('Spotless resolution log contains no formatter artifacts');
+  return collectResolvedArtifacts(coordinates.join('\n'));
+}
+
 async function osvQueryBatch(queries) {
   const response = await fetch(OSV_QUERY_BATCH, {
     method: 'POST',
@@ -118,7 +124,8 @@ if (import.meta.main) {
     const pomPath = resolve(process.argv[2] || 'pom.xml');
     const declared = collectBuildArtifacts(readFileSync(pomPath, 'utf8'));
     const resolved = process.argv[3] ? collectResolvedArtifacts(readFileSync(process.argv[3], 'utf8')) : [];
-    const artifacts = [...new Map([...declared, ...resolved].map(artifact => [`${artifact.name}@${artifact.version}`, artifact])).values()];
+    const formatters = process.argv[4] ? collectFormatterArtifacts(readFileSync(process.argv[4], 'utf8')) : [];
+    const artifacts = [...new Map([...declared, ...resolved, ...formatters].map(artifact => [`${artifact.name}@${artifact.version}`, artifact])).values()];
     const findings = await auditArtifacts(artifacts);
     const summary = ['## Maven build plugin audit (OSV)', ''];
     for (const { name, version, ids } of findings) {

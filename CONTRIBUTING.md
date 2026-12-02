@@ -128,10 +128,18 @@ SHAs, digests or checksums and lookup errors always fail.
 Keep every Maven plugin version in a `pom.xml` property and keep
 `requireMavenVersion` a range, so Dependabot can bump plugins safely.
 
+Spotless resolves its formatter dependencies in separate classpaths. Keep the
+exact Maven artifact relocations in `.mvn/maven.config` in sync with those
+classpaths when updating a formatter. The security workflow audits the resolved
+plugin and formatter coordinates.
+
 ```bash
 node --test scripts/*.test.mjs experiments/*.test.mjs
 GH_TOKEN="$(gh auth token)" GITHUB_EVENT_NAME=pull_request node scripts/check-ci-dependencies.mjs
-node scripts/audit-maven-plugins.mjs pom.xml
+rm -f target/resolved-artifacts.txt
+./mvnw dependency:list dependency:resolve-plugins -Prelease -DexcludeArtifactIds=maven-site-plugin -DoutputFile=target/resolved-artifacts.txt -DappendOutput=true -B -ntp
+./mvnw spotless:check -B -ntp -X -l target/spotless-resolution.log
+node scripts/audit-maven-plugins.mjs pom.xml target/resolved-artifacts.txt target/spotless-resolution.log
 osv-scanner scan source -L pom.xml
 ```
 
