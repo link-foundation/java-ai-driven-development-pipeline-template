@@ -88,14 +88,14 @@
         <build.groovy-templates.version>6.0.1</build.groovy-templates.version>
         <build.groovy-xml.version>6.0.1</build.groovy-xml.version>
         <build.doxia-core.version>2.2.0</build.doxia-core.version>
-        <build.doxia-integration-tools.version>2.1.0</build.doxia-integration-tools.version>
+        <build.doxia-integration-tools.version>2.2.0</build.doxia-integration-tools.version>
         <build.doxia-module-apt.version>2.2.0</build.doxia-module-apt.version>
         <build.doxia-module-xdoc.version>2.2.0</build.doxia-module-xdoc.version>
         <build.doxia-module-xhtml5.version>2.2.0</build.doxia-module-xhtml5.version>
         <build.doxia-sink-api.version>2.2.0</build.doxia-sink-api.version>
-        <build.doxia-site-model.version>2.1.0</build.doxia-site-model.version>
-        <build.doxia-site-renderer.version>2.1.0</build.doxia-site-renderer.version>
-        <build.doxia-skin-model.version>2.1.0</build.doxia-skin-model.version>
+        <build.doxia-site-model.version>2.2.0</build.doxia-site-model.version>
+        <build.doxia-site-renderer.version>2.2.0</build.doxia-site-renderer.version>
+        <build.doxia-skin-model.version>2.2.0</build.doxia-skin-model.version>
         <build.maven-reporting-api.version>4.1.0</build.maven-reporting-api.version>
         <build.maven-resolver-api.version>2.0.26</build.maven-resolver-api.version>
         <build.maven-resolver-util.version>2.0.26</build.maven-resolver-util.version>
@@ -104,7 +104,7 @@
         <build.maven-shared-utils.version>3.5.0</build.maven-shared-utils.version>
         <build.wagon-provider-api.version>3.5.3</build.wagon-provider-api.version>
         <build.maven-archiver.version>3.6.6</build.maven-archiver.version>
-        <build.velocity-engine-core.version>2.4.1</build.velocity-engine-core.version>
+        <build.velocity-engine-core.version>2.5</build.velocity-engine-core.version>
         <build.bcpg-jdk18on.version>1.87</build.bcpg-jdk18on.version>
         <build.bcprov-jdk18on.version>1.87</build.bcprov-jdk18on.version>
         <build.bcutil-jdk18on.version>1.87</build.bcutil-jdk18on.version>
