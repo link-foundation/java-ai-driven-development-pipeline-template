@@ -119,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   // Find the insertion point (after the header, before first version entry)
   const insertMarker = '<!-- changelog-insert-here -->';
   if (changelog.includes(insertMarker)) {
-    changelog = changelog.replace(insertMarker, `${insertMarker}\n\n${newEntry}`);
+    const end = changelog.indexOf(insertMarker) + insertMarker.length;
+    changelog = changelog.slice(0, end) + '\n\n' + newEntry + changelog.slice(end).trimStart();
   } else {
     // Insert after the header section
     const headerEndMatch = changelog.match(/^(# Changelog[\s\S]*?\n)\n/m);

@@ -197,6 +197,14 @@ for (const mode of ['changeset', 'instant']) {
     assert.equal(f.git('ls-remote', '--tags', 'origin'), '');
     rmSync(hook);
     f.git('reset', '--hard', 'HEAD');
+    writeFileSync(join(f.cwd, java, 'MyPackage.java'), 'public static final String VERSION = "0.0.1";');
+    const parent = f.git('rev-parse', 'HEAD');
+    const stale = f.run('version-and-commit.mjs', args);
+    assert.notEqual(stale.status, 0);
+    assert.match(stale.stderr, /Invalid generated release commit/);
+    assert.equal(f.git('tag'), '');
+    assert.equal(f.git('ls-remote', '--tags', 'origin'), '');
+    f.git('reset', '--hard', parent);
     const result = f.run('version-and-commit.mjs', args);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(f.outputs().released, 'true');
@@ -255,6 +263,7 @@ test('mixed invalid changesets preserve all input bytes and CRLF notes survive c
   const good = join(f.cwd, '.changeset/good.md');
   const bad = join(f.cwd, '.changeset/bad.md');
   const log = join(f.cwd, 'CHANGELOG.md');
+  writeFileSync(log, '# Changelog\n\n<!-- changelog-insert-here -->\n\n## [previous]\n');
   const before = readFileSync(log, 'utf8');
   const fragment = "---\r\n'my-package': patch\r\n---\r\nCRLF fix";
   writeFileSync(good, fragment);
@@ -269,5 +278,5 @@ test('mixed invalid changesets preserve all input bytes and CRLF notes survive c
   }
   rmSync(bad);
   assert.equal(f.run('collect-changelog.mjs').status, 0);
-  assert.match(readFileSync(log, 'utf8'), /CRLF fix/);
+  assert.match(readFileSync(log, 'utf8'), /CRLF fix\n\n## \[previous\]/);
 });
