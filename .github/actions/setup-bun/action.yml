@@ -1,0 +1,31 @@
+name: Install verified Bun
+description: Retry one incomplete download without sharing a binary cache
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: oven-sh/setup-bun@v2.2.0
+      with:
+        bun-version: '1.4.5'
+        no-cache: true
+    - if: steps.first.outcome != 'success' || !steps.first.outputs.bun-path
+      shell: bash
+      run: sleep 5
+    - id: retry
+      if: steps.first.outcome != 'success' || !steps.first.outputs.bun-path
+      uses: oven-sh/setup-bun@v2.2.0
+      with:
+        bun-version: '1.4.5'
+        no-cache: true
+    - shell: bash
+      env:
+        FIRST: ${{ steps.first.outputs.bun-path }}
+        RETRY: ${{ steps.retry.outputs.bun-path }}
+        RETRIED: ${{ steps.retry.outcome }}
+      run: |
+        binary="$FIRST"
+        if [[ "$RETRIED" != skipped ]]; then binary="$RETRY"; fi
+        test -x "$binary"
+        test "$("$binary" --version)" = 1.4.5
+        echo "$(dirname "$binary")" >> "$GITHUB_PATH"

@@ -80,7 +80,7 @@ function createRelease(version, content, repository) {
   const title = `Release ${version}`;
 
   const state = githubReleaseState(tag, repository);
-  if (state === 'exists') {
+  if (state === 'exists' || state === 'incomplete') {
     console.log(`Release ${tag} already exists, skipping.`);
     return;
   }
@@ -89,7 +89,7 @@ function createRelease(version, content, repository) {
   }
 
   // Create the release using stdin for body to avoid escaping issues
-  const args = ['release', 'create', tag, '--verify-tag', '--title', title, '--notes-file', '-'];
+  const args = ['release', 'create', tag, '--draft', '--verify-tag', '--title', title, '--notes-file', '-'];
   if (repository) args.push('--repo', repository);
 
   try {

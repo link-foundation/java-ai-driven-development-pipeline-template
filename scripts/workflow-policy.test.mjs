@@ -46,10 +46,10 @@ test('dispatch inputs are never interpolated directly into run scripts', () => {
 
 test('release workflow has the required cancellation and writer serialization policy', () => {
   assert.doesNotMatch(workflow, /^concurrency:/m, 'workflow-level concurrency can cancel writers');
-  assert.equal((workflow.match(/!cancelled\(\)/g) || []).length, 2);
+  assert.equal((workflow.match(/!cancelled\(\)/g) || []).length, 3);
   assert.equal((workflow.match(/group: main-writer-\$\{\{ github\.repository \}\}-main/g) || []).length, 4);
   assert.equal((workflow.match(/queue: max/g) || []).length, 4);
-  assert.equal((workflow.match(/cancel-in-progress: true/g) || []).length, 5);
+  assert.equal((workflow.match(/cancel-in-progress: .*synchronize/g) || []).length, 5);
 });
 
 test('Codecov upload is explicit, current, gated, and fail-closed', () => {
@@ -130,7 +130,7 @@ test('plugin versions stay in properties and the Maven floor matches the wrapper
 
 test('the security workflow audits Maven dependencies and plugins on PRs, main, and a schedule', () => {
   const security = readRepositoryFile('.github', 'workflows', 'security.yml');
-  for (const trigger of ['pull_request:', 'push:', 'schedule:', 'workflow_dispatch:']) assert.match(security, new RegExp(`^  ${trigger}`, 'm'));
+  for (const trigger of ['workflow_call:', 'schedule:', 'workflow_dispatch:']) assert.match(security, new RegExp(`^  ${trigger}`, 'm'));
   assert.match(security, /^permissions:\n  contents: read/m);
   assert.match(security, /OSV_SCANNER_VERSION: v\d+\.\d+\.\d+\n/);
   assert.match(security, /OSV_SCANNER_SHA256: [a-f0-9]{64}\n/);
@@ -155,4 +155,42 @@ test('runner-acquisition failures are re-run for every CI workflow, with least p
   assert.match(rerun, /persist-credentials: false/);
   assert.match(rerun, /run: node scripts\/rerun-unacquired\.mjs/);
   assert.doesNotMatch(rerun, /\$\{\{ github\.event\.workflow_run\.(?:head_branch|display_title|head_commit)/);
+});
+
+test('all jobs report to the aggregate and every writer requires a successful audit', () => {
+  const jobs = workflow.split('\njobs:\n')[1];
+  const aggregate = jobs.split('\n  pipeline-status:')[1];
+  assert.match(aggregate, /if: always\(\)/);
+  assert.match(aggregate, /all\(\.\[\]; \. == "success" or \. == "skipped"\)/);
+  const names = [...jobs.matchAll(/^  ([\w-]+):$/gm)].map(match => match[1]);
+  assert.deepEqual(aggregate.match(/needs: \[(.*)\]/)[1].split(', '), names.slice(0, -1));
+  assert.match(jobs, /uses: \.\/.github\/workflows\/security.yml/);
+  for (const name of ['auto-release', 'manual-release-changeset', 'manual-release-instant', 'changeset-pr']) {
+    const job = jobs.split('\n  ' + name + ':')[1].split(/\n  \w/)[0];
+    assert.match(job, /needs: \[(?:build, )?audit\]/);
+    const required = job.match(/if: needs.audit.result == '(\w+)' &&/)[1];
+    for (const status of ['success', 'failure', 'skipped', 'cancelled']) {
+      assert.equal(status === required, status === 'success');
+    }
+    if (name !== 'changeset-pr') assert.match(job, /cmp --[\s\S]+gh release edit "\$TAG" --draft=false/);
+  }
+  assert.match(jobs, /!cancelled\(\) && \(github.event_name == 'workflow_dispatch' \|\|\s+\(needs.detect-changes.result == 'success'/);
+  assert.match(jobs, /needs.lint.result == 'success' \|\| \(github.event_name == 'pull_request' && needs.lint.result == 'skipped'\)\) && needs.test.result == 'success'/);
+});
+
+test('only synchronized pull requests can cancel read-only jobs', () => {
+  for (const yaml of workflows) {
+    for (const [group] of yaml.matchAll(/group: check-.*\n.*/g)) {
+      assert.match(group, /'push' && github.sha\) \|\| github.run_id/);
+      assert.match(group, /cancel-in-progress: .*'pull_request' && github.event.action == 'synchronize'/);
+    }
+  }
+});
+
+test('all Bun jobs use the same verified retry without competing cache writes', () => {
+  assert.equal(workflow.match(/uses: .\/\.github\/actions\/setup-bun/g).length, 7);
+  const setup = readRepositoryFile('.github', 'actions', 'setup-bun', 'action.yml');
+  assert.equal(setup.match(/uses: oven-sh\/setup-bun@v2.2.0\s+with:\s+bun-version: '1.4.5'\s+no-cache: true/g).length, 2);
+  assert.equal(setup.match(/!steps.first.outputs.bun-path/g).length, 2);
+  assert.match(setup, /continue-on-error: true[\s\S]*sleep 5[\s\S]*test -x[\s\S]*--version.*1.4.5/);
 });

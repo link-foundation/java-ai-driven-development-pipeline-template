@@ -174,6 +174,16 @@ Description of the changes made.
 | Manual dispatch | Changeset, instant, or changeset-pr mode        |
 | Weekly schedule | Dependency audit and CI dependency freshness    |
 
+Require `pipeline-status` in the branch rules for `main`. It reports failures and
+cancellations across the matrix and release jobs. Each push and manual run keeps
+its own checks. Only successive pull request synchronizations can cancel checks.
+
+Every release writer requires the Maven audit to pass. Before pushing the
+generated commit and tag together, the writer checks the parent, changed paths,
+POM and Java versions and runs `./mvnw clean verify`. GitHub releases start as
+drafts. The workflow publishes after downloading and comparing all three JARs.
+A changeset run without fragments repairs an incomplete release from its tag.
+
 ### Dependency Updates and Audits
 
 - **Dependabot** (`.github/dependabot.yml`) proposes weekly pull requests for
@@ -182,8 +192,7 @@ Description of the changes made.
 - **Security** (`security.yml`) audits the resolved `pom.xml` dependency tree
   with a checksum-verified [OSV-Scanner](https://github.com/google/osv-scanner)
   and the build plugins with `scripts/audit-maven-plugins.mjs`, on pull
-  requests, pushes to `main`, and weekly. Any advisory, at any severity, fails.
-  Pull requests also run GitHub's dependency review.
+  requests, pushes to `main`, manual releases, and weekly. Any advisory, at any severity, fails.
 - **Workflow Policy** (`workflows.yml`) checks pinned actions and tools against
   their latest stable releases. A newer upstream release fails pull requests
   only; on pushes to `main`, schedules, and manual runs it is a warning with a

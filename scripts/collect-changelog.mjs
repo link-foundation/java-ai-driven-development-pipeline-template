@@ -9,6 +9,7 @@
  *   bun scripts/collect-changelog.mjs [--version <version>] [--dry-run]
  */
 
+import { getCurrentVersion } from './project-version.mjs';
 import { parseArgs as parseCommandLine } from 'node:util';
 
 import { readFileSync, writeFileSync, readdirSync, unlinkSync, existsSync, statSync } from 'fs';
@@ -32,20 +33,6 @@ function parseArgs() {
   const dryRun = values['dry-run'];
 
   return { dryRun, version };
-}
-
-/**
- * Get the current version from pom.xml.
- * @param {string} pomPath - Path to pom.xml
- * @returns {string} Current version
- */
-function getCurrentVersion(pomPath) {
-  const content = readFileSync(pomPath, 'utf-8');
-  const match = content.match(/<project[^>]*>[\s\S]*?<version>([^<]+)<\/version>/);
-  if (!match) {
-    throw new Error('Could not find version in pom.xml');
-  }
-  return match[1];
 }
 
 /**
@@ -78,11 +65,11 @@ function findChangesets(changesetDir) {
  */
 function parseChangeset(filePath) {
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readFileSync(filePath, 'utf-8').replace(/\r\n/g, '\n');
 
     // Match frontmatter
     const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-    if (!frontmatterMatch) {
+    if (!frontmatterMatch || !/^(['"])my-package\1:\s+(major|minor|patch)$/.test(frontmatterMatch[1].trim())) {
       return null;
     }
 
@@ -132,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   // Find the insertion point (after the header, before first version entry)
   const insertMarker = '<!-- changelog-insert-here -->';
   if (changelog.includes(insertMarker)) {
-    changelog = changelog.replace(insertMarker, `${insertMarker}\n\n${newEntry}`);
+    const end = changelog.indexOf(insertMarker) + insertMarker.length;
+    changelog = changelog.slice(0, end) + '\n\n' + newEntry + changelog.slice(end).trimStart();
   } else {
     // Insert after the header section
     const headerEndMatch = changelog.match(/^(# Changelog[\s\S]*?\n)\n/m);
@@ -187,9 +175,8 @@ function main() {
   for (const { path } of changesetFiles) {
     printUntrusted(basename(path));
     const description = parseChangeset(path);
-    if (description) {
-      descriptions.push(description);
-    }
+    if (!description) throw new Error('Invalid changeset or empty description');
+    descriptions.push(description);
   }
 
   const combinedContent = descriptions.join('\n\n');

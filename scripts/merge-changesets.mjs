@@ -99,7 +99,7 @@ function findChangesets(changesetDir) {
  */
 function parseChangeset(filePath) {
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readFileSync(filePath, 'utf-8').replace(/\r\n/g, '\n');
 
     // Match frontmatter
     const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -119,7 +119,7 @@ function parseChangeset(filePath) {
     );
     const versionTypeMatch = frontmatter.match(versionTypeRegex);
 
-    if (!versionTypeMatch) {
+    if (!versionTypeMatch || !/^(['"])my-package\1:\s+(major|minor|patch)$/.test(frontmatter.trim())) {
       console.warn('Warning: No valid bump type in:');
       printUntrusted(basename(filePath));
       return null;
@@ -189,7 +189,8 @@ function main() {
   const changesets = [];
   for (const { path } of changesetFiles) {
     const parsed = parseChangeset(path);
-    if (parsed) {
+    if (!parsed?.description) throw new Error('Invalid changeset or empty description');
+    {
       changesets.push({ ...parsed, path });
       console.log(`  ${parsed.type} changeset:`);
       printUntrusted(basename(path));

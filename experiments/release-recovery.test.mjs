@@ -42,6 +42,8 @@ function fixture(t, { status = 1, stderr = 'release not found\n', tagged = true 
     GITHUB_OUTPUT: join(cwd, 'output'),
     GITHUB_REPOSITORY: 'example/repository',
     GH_TEST_LOG: join(cwd, 'gh-calls'),
+    GH_TEST_STDOUT: JSON.stringify({ tagName: 'v1.2.3', isDraft: false,
+      assets: ['', '-sources', '-javadoc'].map(suffix => ({ name: `my-package-1.2.3${suffix}.jar`, state: 'uploaded', size: 5 })) }),
     GH_TEST_STATUS: String(status),
     GH_TEST_STDERR: stderr,
   };
@@ -64,7 +66,7 @@ for (const [name, status, stderr, tagged, released] of cases) {
     assert.equal(f.git('rev-parse', 'HEAD'), before, 'recovery must not commit');
     assert.equal(readFileSync(join(f.cwd, 'pom.xml'), 'utf8'), '<project><version>1.2.3</version></project>\n');
     assert.equal(f.git('tag'), tagged ? 'v1.2.3' : '', 'recovery must not create tags');
-    if (tagged) assert.deepEqual(f.calls()[0]?.args, ['release', 'view', 'v1.2.3', '--repo', 'example/repository']);
+    if (tagged) assert.deepEqual(f.calls()[0]?.args, ['release', 'view', 'v1.2.3', '--json', 'tagName,isDraft,assets', '--repo', 'example/repository']);
     if (released === 'true') {
       assert.equal(f.outputs().skip_bump, 'true');
       assert.equal(f.outputs().new_version, '1.2.3');
@@ -82,6 +84,7 @@ test('recovery creates the existing tag release with its changelog section', { t
   assert.equal(result.status, 0, result.stderr);
   const create = f.calls().find(call => call.args[1] === 'create');
   assert.ok(create, 'missing release must be created');
+  assert.ok(create.args.includes('--draft'));
   assert.ok(create.args.includes('--verify-tag'), 'creation must require an existing remote tag');
   assert.equal(create.notes, 'Recovered notes.');
 });
@@ -167,8 +170,14 @@ for (const fail of [false, true]) {
 for (const mode of ['changeset', 'instant']) {
   test(`normal ${mode} releases still bump, commit and push`, { timeout: 15000 }, t => {
     const f = fixture(t, { tagged: false });
+    const java = 'src/main/java/com/linkfoundation/mypackage';
+    mkdirSync(join(f.cwd, java), { recursive: true });
+    writeFileSync(join(f.cwd, java, 'MyPackage.java'), 'public static final String VERSION = "1.2.3";');
+    const prefix = '<project><!-- <version>1.2.3</version> --><parent><version>1.2.3</version></parent>';
+    writeFileSync(join(f.cwd, 'pom.xml'), prefix + '<version>1.2.3</version></project>');
+    writeFileSync(join(f.cwd, 'mvnw'), '#!/bin/sh\ntest "$*" = "clean verify -B"\n', { mode: 0o755 });
     mkdirSync(join(f.cwd, 'scripts'));
-    for (const file of ['collect-changelog.mjs', 'github-actions-log.mjs']) {
+    for (const file of ['collect-changelog.mjs', 'github-actions-log.mjs', 'project-version.mjs']) {
       copyFileSync(join(root, 'scripts', file), join(f.cwd, 'scripts', file));
     }
     if (mode === 'changeset') {
@@ -181,12 +190,28 @@ for (const mode of ['changeset', 'instant']) {
     f.git('push', '-u', 'origin', 'HEAD');
     const args = ['--mode', mode];
     if (mode === 'instant') args.push('--bump-type', 'patch');
+    const hook = join(f.cwd, '.git/hooks/pre-commit');
+    writeFileSync(hook, '#!/bin/sh\nexit 23\n', { mode: 0o755 });
+    assert.notEqual(f.run('version-and-commit.mjs', args).status, 0);
+    assert.equal(f.git('tag'), '');
+    assert.equal(f.git('ls-remote', '--tags', 'origin'), '');
+    rmSync(hook);
+    f.git('reset', '--hard', 'HEAD');
+    writeFileSync(join(f.cwd, java, 'MyPackage.java'), 'public static final String VERSION = "0.0.1";');
+    const parent = f.git('rev-parse', 'HEAD');
+    const stale = f.run('version-and-commit.mjs', args);
+    assert.notEqual(stale.status, 0);
+    assert.match(stale.stderr, /Invalid generated release commit/);
+    assert.equal(f.git('tag'), '');
+    assert.equal(f.git('ls-remote', '--tags', 'origin'), '');
+    f.git('reset', '--hard', parent);
     const result = f.run('version-and-commit.mjs', args);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(f.outputs().released, 'true');
     assert.equal(f.outputs().skip_bump, 'false');
     assert.equal(f.outputs().new_version, '1.2.4');
     assert.match(readFileSync(join(f.cwd, 'pom.xml'), 'utf8'), /<version>1\.2\.4<\/version>/);
+    assert.equal(f.git('show', 'v1.2.4:pom.xml'), prefix + '<version>1.2.4</version></project>');
     assert.equal(f.git('tag'), 'v1.2.4');
     assert.equal(f.git('log', '-1', '--format=%s'), 'chore: release v1.2.4');
     assert.match(f.git('ls-remote', '--tags', 'origin'), /refs\/tags\/v1\.2\.4/);
@@ -194,3 +219,64 @@ for (const mode of ['changeset', 'instant']) {
     assert.equal(f.calls().length, 0, 'new releases must not depend on a recovery lookup');
   });
 }
+
+test('retry a draft or published page after a failed JAR upload', t => {
+  const f = fixture(t, { status: 0, stderr: '' });
+  for (const isDraft of [true, false]) {
+    const page = { tagName: 'v1.2.3', isDraft, assets: [{ name: 'my-package-1.2.3.jar', state: 'uploaded', size: 10 }] };
+    const env = { GH_TEST_STDOUT: JSON.stringify(page) };
+    const retry = f.run('version-and-commit.mjs', ['--mode', 'changeset'], env);
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.equal(f.outputs().skip_bump, 'true');
+    assert.equal(f.outputs().released, 'true');
+    assert.equal(f.run('create-github-release.mjs', ['--release-version', '1.2.3'], env).status, 0);
+    assert.ok(f.calls().every(call => call.args[1] === 'view'));
+  }
+});
+
+test('reject mismatched recovery tag before publication', t => {
+  const f = fixture(t);
+  writeFileSync(join(f.cwd, 'pom.xml'), '<project><version>1.2.4</version></project>');
+  f.git('tag', 'v1.2.4');
+  assert.match(f.run('version-and-commit.mjs', ['--mode', 'changeset']).stderr, /tag version mismatch/);
+});
+
+test('failed full comparisons cannot become empty or docs-only diffs', t => {
+  const f = fixture(t);
+  const base = f.git('rev-parse', 'HEAD');
+  writeFileSync(join(f.cwd, 'guide.md'), 'docs');
+  f.git('add', 'guide.md');
+  f.git('commit', '-qm', 'docs');
+  for (const event of ['push', 'pull_request']) {
+    const run = sha => f.run('detect-code-changes.mjs', [], {
+      GITHUB_EVENT_NAME: event, GITHUB_BASE_SHA: sha, GITHUB_HEAD_SHA: f.git('rev-parse', 'HEAD'),
+    });
+    assert.notEqual(run('a'.repeat(40)).status, 0);
+    assert.match(run(base).stdout, /any-code-changed=false/);
+    assert.match(run(f.git('rev-parse', 'HEAD')).stdout, /any-code-changed=false/);
+    if (event === 'push') assert.match(run('0'.repeat(40)).stdout, /any-code-changed=true/);
+  }
+});
+
+test('mixed invalid changesets preserve all input bytes and CRLF notes survive collection', t => {
+  const f = fixture(t);
+  const good = join(f.cwd, '.changeset/good.md');
+  const bad = join(f.cwd, '.changeset/bad.md');
+  const log = join(f.cwd, 'CHANGELOG.md');
+  writeFileSync(log, '# Changelog\n\n<!-- changelog-insert-here -->\n\n## [previous]\n');
+  const before = readFileSync(log, 'utf8');
+  const fragment = "---\r\n'my-package': patch\r\n---\r\nCRLF fix";
+  writeFileSync(good, fragment);
+  for (const invalid of ['missing', fragment.replace('CRLF fix', ' '), fragment.replace('patch', 'invalid')]) {
+    writeFileSync(bad, invalid);
+    for (const script of ['merge-changesets.mjs', 'collect-changelog.mjs']) {
+      assert.notEqual(f.run(script).status, 0);
+      assert.equal(readFileSync(log, 'utf8'), before);
+      assert.equal(readFileSync(good, 'utf8'), fragment);
+      assert.equal(readFileSync(bad, 'utf8'), invalid);
+    }
+  }
+  rmSync(bad);
+  assert.equal(f.run('collect-changelog.mjs').status, 0);
+  assert.match(readFileSync(log, 'utf8'), /CRLF fix\n\n## \[previous\]/);
+});

@@ -9,7 +9,7 @@
  * Mutable pins, checksum or digest mismatches, and lookup errors fail on every event.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const stableVersion = /^v?\d+\.\d+\.\d+$/;
@@ -23,7 +23,10 @@ export const downloadedTools = [
 
 export function collectDependencies(directory) {
   const dependencies = [];
-  for (const name of readdirSync(directory).filter(name => /\.ya?ml$/.test(name))) {
+  const files = readdirSync(directory).filter(name => /\.ya?ml$/.test(name));
+  const setup = '../actions/setup-bun/action.yml';
+  if (existsSync(resolve(directory, setup))) files.push(setup);
+  for (const name of files) {
     const path = resolve(directory, name);
     const yaml = readFileSync(path, 'utf8');
     let bunActions = 0;
