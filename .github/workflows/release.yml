@@ -36,6 +36,11 @@ env:
   JAVA_DISTRIBUTION: 'temurin'
 
 jobs:
+  audit:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
   # =============================================================================
   # Detect Changes - determines which jobs should run
   # =============================================================================
@@ -44,8 +49,8 @@ jobs:
     runs-on: ubuntu-26.04
     if: github.event_name != 'workflow_dispatch'
     concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-detect-changes
-      cancel-in-progress: true
+      group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-detect-changes
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     outputs:
       java-changed: ${{ steps.changes.outputs.java-changed }}
       pom-changed: ${{ steps.changes.outputs.pom-changed }}
@@ -61,16 +66,14 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Detect changes
         id: changes
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bun scripts/detect-code-changes.mjs
 
   # =============================================================================
@@ -83,16 +86,16 @@ jobs:
     runs-on: ubuntu-26.04
     needs: [detect-changes]
     concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-lint
-      cancel-in-progress: true
+      group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-lint
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     if: |
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'push' ||
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      (needs.detect-changes.result == 'success' && (github.event_name == 'push' ||
       needs.detect-changes.outputs.java-changed == 'true' ||
       needs.detect-changes.outputs.pom-changed == 'true' ||
       needs.detect-changes.outputs.mjs-changed == 'true' ||
       needs.detect-changes.outputs.docs-changed == 'true' ||
-      needs.detect-changes.outputs.workflow-changed == 'true'
+      needs.detect-changes.outputs.workflow-changed == 'true')))
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -113,9 +116,7 @@ jobs:
           problem-matcher: true
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Check code formatting (Spotless)
         run: ./mvnw spotless:check -B
@@ -125,6 +126,11 @@ jobs:
 
       - name: Check file sizes
         run: bun scripts/check-file-size.mjs
+
+      - name: Check line ending normalization
+        run: |
+          git add --renormalize .
+          git diff --cached --exit-code
 
       - name: Run CI regression tests
         run: node --test scripts/*.test.mjs experiments/*.test.mjs
@@ -144,8 +150,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: [detect-changes, changeset-check]
     concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-test-${{ matrix.os }}-${{ matrix.java }}
-      cancel-in-progress: true
+      group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-test-${{ matrix.os }}-${{ matrix.java }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     # Run if: push event, workflow_dispatch, OR changeset-check succeeded, OR changeset-check was skipped (docs-only PR)
@@ -191,12 +197,12 @@ jobs:
   build:
     name: Build Package
     runs-on: ubuntu-26.04
-    needs: [lint, test]
+    needs: [detect-changes, lint, test]
     concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-build
-      cancel-in-progress: true
+      group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-build
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     # Run only if lint and test succeeded (handles skipped lint gracefully)
-    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.test.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.detect-changes.result == 'success') && (needs.lint.result == 'success' || (github.event_name == 'pull_request' && needs.lint.result == 'skipped')) && needs.test.result == 'success' }}
     timeout-minutes: 20
     steps:
       - name: Checkout code
@@ -237,8 +243,8 @@ jobs:
     runs-on: ubuntu-26.04
     needs: [detect-changes]
     concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}-changeset-check
-      cancel-in-progress: true
+      group: check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id }}-changeset-check
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     if: github.event_name == 'pull_request' && needs.detect-changes.outputs.any-code-changed == 'true'
     timeout-minutes: 20
     steps:
@@ -248,9 +254,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Validate changeset
         run: bun scripts/validate-changeset.mjs
@@ -263,8 +267,8 @@ jobs:
   auto-release:
     name: Auto Release
     runs-on: ubuntu-26.04
-    needs: [build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, audit]
+    if: needs.audit.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
@@ -294,9 +298,7 @@ jobs:
           problem-matcher: true
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Check for changesets
         id: changesets
@@ -351,6 +353,9 @@ jobs:
         if: steps.release.outputs.released == 'true'
         run: |
           TAG="v${{ steps.release.outputs.new_version }}"
+          for suffix in '' -sources -javadoc; do
+            test -s "target/my-package-${TAG#v}${suffix}.jar"
+          done
           gh release upload "$TAG" target/*.jar --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -367,6 +372,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
+          gh release edit "$TAG" --draft=false
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -377,8 +383,8 @@ jobs:
   manual-release-changeset:
     name: Manual Release (Changeset)
     runs-on: ubuntu-26.04
-    needs: [build]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'changeset'
+    needs: [build, audit]
+    if: needs.audit.result == 'success' && github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'changeset'
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
@@ -408,9 +414,7 @@ jobs:
           problem-matcher: true
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Merge changesets (if multiple)
         run: bun scripts/merge-changesets.mjs
@@ -451,6 +455,9 @@ jobs:
         if: steps.release.outputs.released == 'true'
         run: |
           TAG="v${{ steps.release.outputs.new_version }}"
+          for suffix in '' -sources -javadoc; do
+            test -s "target/my-package-${TAG#v}${suffix}.jar"
+          done
           gh release upload "$TAG" target/*.jar --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -467,6 +474,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
+          gh release edit "$TAG" --draft=false
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -477,8 +485,8 @@ jobs:
   manual-release-instant:
     name: Manual Release (Instant)
     runs-on: ubuntu-26.04
-    needs: [build]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'instant'
+    needs: [build, audit]
+    if: needs.audit.result == 'success' && github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'instant'
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
@@ -508,9 +516,7 @@ jobs:
           problem-matcher: true
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Run version and commit script
         id: release
@@ -536,6 +542,9 @@ jobs:
         if: steps.release.outputs.released == 'true'
         run: |
           TAG="v${{ steps.release.outputs.new_version }}"
+          for suffix in '' -sources -javadoc; do
+            test -s "target/my-package-${TAG#v}${suffix}.jar"
+          done
           gh release upload "$TAG" target/*.jar --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -552,6 +561,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
+          gh release edit "$TAG" --draft=false
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -562,7 +572,8 @@ jobs:
   changeset-pr:
     name: Create Changeset PR
     runs-on: ubuntu-26.04
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'changeset-pr'
+    needs: [audit]
+    if: needs.audit.result == 'success' && github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'changeset-pr'
     concurrency:
       group: main-writer-${{ github.repository }}-main
       cancel-in-progress: false
@@ -578,9 +589,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2.2.0
-        with:
-          bun-version: '1.4.5'
+        uses: ./.github/actions/setup-bun
 
       - name: Create changeset file
         env:
@@ -615,3 +624,17 @@ jobs:
           labels: |
             release
             automated
+
+  pipeline-status:
+    if: always()
+    needs: [audit, detect-changes, lint, test, build, changeset-check, auto-release, manual-release-changeset, manual-release-instant, changeset-pr]
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Require all applicable checks
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq -e 'all(.[]; . == "success" or . == "skipped")' <<< "$RESULTS"

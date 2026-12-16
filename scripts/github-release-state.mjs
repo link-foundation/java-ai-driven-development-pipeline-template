@@ -1,12 +1,19 @@
 import { spawnSync } from 'node:child_process';
 import { printUntrusted } from './github-actions-log.mjs';
 
-/** Return exists, missing, or unknown; only gh's explicit not-found response is missing. */
+/** Return exists, incomplete, missing, or unknown; only gh's explicit not-found response is missing. */
 export function githubReleaseState(tag, repository = process.env.GITHUB_REPOSITORY) {
-  const args = ['release', 'view', tag];
+  const args = ['release', 'view', tag, '--json', 'tagName,isDraft,assets'];
   if (repository) args.push('--repo', repository);
   const result = spawnSync('gh', args, { encoding: 'utf8' });
-  if (result.status === 0) return 'exists';
+  if (result.status === 0) {
+    const page = JSON.parse(result.stdout);
+    if (page.tagName !== tag) throw new Error('GitHub release tag mismatch');
+    const complete = ['', '-sources', '-javadoc'].every(suffix =>
+      page.assets.some(asset => asset.name === `my-package-${tag.slice(1)}${suffix}.jar` &&
+        asset.state === 'uploaded' && asset.size > 0));
+    return complete && !page.isDraft ? 'exists' : 'incomplete';
+  }
   if (result.status === 1 && result.stderr?.trim() === 'release not found') return 'missing';
 
   console.warn(`::warning::Could not determine whether GitHub release ${tag} exists; skipping recovery.`);

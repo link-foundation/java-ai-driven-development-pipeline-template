@@ -8,7 +8,7 @@
  *
  * Key behavior:
  * - For PRs: compares PR head against base branch
- * - For pushes: compares HEAD against HEAD^
+ * - For pushes: compares the complete push range
  * - Excludes certain folders and file types from "code changes" detection
  *
  * Excluded from code changes (don't require changesets):
@@ -36,24 +36,9 @@
  *   - any-code-changed: 'true' if any code files changed (excludes docs, changesets, experiments, examples)
  */
 
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { appendFileSync } from 'fs';
 import { printUntrusted } from './github-actions-log.mjs';
-
-/**
- * Execute a shell command and return trimmed output
- * @param {string} command - The command to execute
- * @returns {string} - The trimmed command output
- */
-function exec(command) {
-  try {
-    return execSync(command, { encoding: 'utf-8' }).trim();
-  } catch (error) {
-    console.error(`Error executing command: ${command}`);
-    console.error(error.message);
-    return '';
-  }
-}
 
 /**
  * Write output to GitHub Actions output file
@@ -73,41 +58,22 @@ function setOutput(name, value) {
  * @returns {string[]} Array of changed file paths
  */
 function getChangedFiles() {
-  const eventName = process.env.GITHUB_EVENT_NAME || 'local';
-
-  if (eventName === 'pull_request') {
-    const baseSha = process.env.GITHUB_BASE_SHA;
-    const headSha = process.env.GITHUB_HEAD_SHA;
-
-    if (baseSha && headSha) {
-      console.log(`Comparing PR: ${baseSha}...${headSha}`);
-      try {
-        // Ensure we have the base commit
-        try {
-          execSync(`git cat-file -e ${baseSha}`, { stdio: 'ignore' });
-        } catch {
-          console.log('Base commit not available locally, attempting fetch...');
-          execSync(`git fetch origin ${baseSha}`, { stdio: 'inherit' });
-        }
-        const output = exec(`git diff --name-only ${baseSha} ${headSha}`);
-        return output ? output.split('\n').filter(Boolean) : [];
-      } catch (error) {
-        console.error(`Git diff failed: ${error.message}`);
-      }
-    }
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+  const { GITHUB_EVENT_NAME: event, GITHUB_BASE_SHA: base, GITHUB_HEAD_SHA: head } = process.env;
+  const sha = /^[a-f0-9]{40}$/i;
+  let output;
+  if (event === 'pull_request' || event === 'push') {
+    if (!sha.test(base) || !sha.test(head)) throw new Error('Missing Git comparison range');
+    output = event === 'push' && /^0+$/.test(base)
+      ? git('ls-tree', '--name-only', '-rz', head)
+      : git('diff', '--name-only', '--no-renames', '-z', base, head);
+  } else {
+    const parents = git('cat-file', '-p', 'HEAD').split('\n\n')[0];
+    output = /^parent /m.test(parents)
+      ? git('diff', '--name-only', '--no-renames', '-z', 'HEAD^', 'HEAD')
+      : git('ls-tree', '--name-only', '-rz', 'HEAD');
   }
-
-  // For push events or fallback
-  console.log('Comparing HEAD^ to HEAD');
-  try {
-    const output = exec('git diff --name-only HEAD^ HEAD');
-    return output ? output.split('\n').filter(Boolean) : [];
-  } catch {
-    // If HEAD^ doesn't exist (first commit), list all files in HEAD
-    console.log('HEAD^ not available, listing all files in HEAD');
-    const output = exec('git ls-tree --name-only -r HEAD');
-    return output ? output.split('\n').filter(Boolean) : [];
-  }
+  return output.split('\0').filter(Boolean);
 }
 
 /**
@@ -167,7 +133,7 @@ function detectChanges() {
 
   // Detect workflow changes
   const workflowChanged = changedFiles.some((file) =>
-    file.startsWith('.github/workflows/')
+    file.startsWith('.github/workflows/') || file.startsWith('.github/actions/')
   );
   setOutput('workflow-changed', workflowChanged ? 'true' : 'false');
 

@@ -21,6 +21,7 @@
  *   bun scripts/version-and-commit.mjs --bump-type <major|minor|patch>
  */
 
+import { getCurrentVersion, updatePomVersion, projectVersion } from './project-version.mjs';
 import { parseArgs as parseCommandLine } from 'node:util';
 
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync } from 'fs';
@@ -66,22 +67,6 @@ function exec(command, options = {}) {
 }
 
 /**
- * Get the current version from pom.xml.
- * @param {string} pomPath - Path to pom.xml
- * @returns {string} Current version
- */
-function getCurrentVersion(pomPath) {
-  const content = readFileSync(pomPath, 'utf-8')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<parent>[\s\S]*?<\/parent>/, '');
-  const match = content.match(/<project[^>]*>[\s\S]*?<version>([^<]+)<\/version>/);
-  if (!match) {
-    throw new Error('Could not find version in pom.xml');
-  }
-  return validateReleaseVersion(match[1].trim());
-}
-
-/**
  * Find changeset files.
  * @param {string} changesetDir - Path to .changeset directory
  * @returns {string[]} Array of changeset file paths
@@ -108,7 +93,7 @@ function determineBumpType(changesetPaths) {
   let highestType = null;
 
   for (const filePath of changesetPaths) {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readFileSync(filePath, 'utf-8').replace(/\r\n/g, '\n');
 
     // Match frontmatter
     const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---/);
@@ -160,31 +145,6 @@ function bumpVersion(version, bumpType) {
   }
 
   return `${major}.${minor}.${patch}`;
-}
-
-/**
- * Update version in pom.xml.
- * @param {string} pomPath - Path to pom.xml
- * @param {string} oldVersion - Current version
- * @param {string} newVersion - New version
- */
-function updatePomVersion(pomPath, oldVersion, newVersion) {
-  let content = readFileSync(pomPath, 'utf-8');
-
-  let replaced = false;
-  content = content.replace(
-    /(<project[^>]*>[\s\S]*?<version>)([^<]+)(<\/version>)/,
-    (match, before, version, after) => {
-      if (!replaced && version === oldVersion) {
-        replaced = true;
-        return `${before}${newVersion}${after}`;
-      }
-      return match;
-    }
-  );
-
-  writeFileSync(pomPath, content);
-  console.log(`Updated pom.xml: ${oldVersion} -> ${newVersion}`);
 }
 
 /**
@@ -242,10 +202,8 @@ async function main() {
   const projectRoot = process.cwd();
   const pomPath = join(projectRoot, 'pom.xml');
   const changesetDir = join(projectRoot, '.changeset');
-  const javaPath = join(
-    projectRoot,
-    'src/main/java/com/linkfoundation/mypackage/MyPackage.java'
-  );
+  const source = 'src/main/java/com/linkfoundation/mypackage/MyPackage.java';
+  const javaPath = join(projectRoot, source);
 
   let bumpType = providedBumpType;
 
@@ -254,12 +212,15 @@ async function main() {
     const changesets = findChangesets(changesetDir);
 
     if (changesets.length === 0) {
-      const currentVersion = getCurrentVersion(pomPath);
+      const currentVersion = validateReleaseVersion(getCurrentVersion(pomPath));
       const tag = `v${currentVersion}`;
       const state = githubReleaseState(tag);
-      const recover = state === 'missing' && tagExists(tag);
+      const recover = ['missing', 'incomplete'].includes(state) && tagExists(tag);
       if (recover) {
-        console.log(`Recovering missing GitHub release ${tag} without a version bump.`);
+        if (projectVersion(exec(`git show refs/tags/${tag}:pom.xml`)).value !== currentVersion) {
+          throw new Error('Recovery tag version mismatch');
+        }
+        console.log(`Recovering missing or incomplete GitHub release ${tag} without a version bump.`);
       } else if (state === 'missing') {
         console.warn(`::warning::GitHub release ${tag} is missing, but its tag does not exist; skipping recovery.`);
       } else {
@@ -291,7 +252,7 @@ async function main() {
   }
 
   // Get current and new versions
-  const currentVersion = getCurrentVersion(pomPath);
+  const currentVersion = validateReleaseVersion(getCurrentVersion(pomPath));
   const newVersion = bumpVersion(currentVersion, bumpType);
   const tag = `v${newVersion}`;
 
@@ -299,49 +260,47 @@ async function main() {
 
   // Check if this version was already released
   if (tagExists(tag)) {
-    console.log(`Tag ${tag} already exists. Skipping release.`);
-    setOutput('released', 'false');
-    setOutput('already_released', 'true');
-    setOutput('new_version', newVersion);
-    return;
+    throw new Error(`Unexpected existing tag ${tag}`);
   }
-
-  // First bump version (before collecting changelog, so version is correct)
+  const parent = exec('git rev-parse HEAD');
+  const expected = new Set(['pom.xml', 'CHANGELOG.md', source,
+    ...findChangesets(changesetDir).map(file => file.slice(projectRoot.length + 1)),
+    ...exec('git ls-files --deleted .changeset').split('\n').filter(file => /^\.changeset\/(?!README)[^/]+\.md$/.test(file))]);
   updatePomVersion(pomPath, currentVersion, newVersion);
   updateJavaVersion(javaPath, currentVersion, newVersion);
 
   // Collect changelog (which will delete changesets)
   const collectScript = join(projectRoot, 'scripts/collect-changelog.mjs');
   if (existsSync(collectScript)) {
-    try {
-      exec(`node ${collectScript} --version ${newVersion}`);
-    } catch (err) {
-      console.log('No changesets to collect or collection failed');
-    }
+    execFileSync('node', [collectScript, '--version', newVersion], { stdio: 'inherit' });
   }
-
-  // Configure git
   exec('git config user.name "github-actions[bot]"');
   exec('git config user.email "github-actions[bot]@users.noreply.github.com"');
 
   // Stage changes
   exec('git add pom.xml CHANGELOG.md .changeset/');
-  exec(`git add "${javaPath}" || true`);
+  exec(`git add ${source}`);
 
   // Commit
   const commitMessage = `chore: release v${newVersion}`;
-  exec(`git commit -m "${commitMessage}" || echo "Nothing to commit"`);
+  exec(`git commit -m "${commitMessage}"`);
 
   // Create tag
-  exec(`git tag -a ${tag} -m "Release ${newVersion}"`);
-  console.log(`Created tag: ${tag}`);
-
-  // Push changes and tags
-  exec('git push');
-  exec('git push --tags');
-  console.log('Pushed changes and tags to remote');
-
-  // Set outputs
+  const generated = exec('git rev-parse HEAD');
+  console.log(`Release parent ${parent}, generated commit ${generated}`);
+  const changed = exec(`git diff --name-only ${parent} ${generated}`).split('\n');
+  if (exec('git show -s --format=%P HEAD') !== parent || changed.some(file => !expected.has(file)) ||
+      !changed.includes('pom.xml') || projectVersion(exec('git show HEAD:pom.xml')).value !== newVersion ||
+      (!changed.includes(source) || !exec(`git show HEAD:${source}`).includes(`VERSION = "${newVersion}"`))) {
+    throw new Error('Invalid generated release commit');
+  }
+  execFileSync('./mvnw', ['clean', 'verify', '-B'], { stdio: 'inherit' });
+  exec('git diff --exit-code HEAD');
+  exec(`git tag -a ${tag} ${generated} -m "Release ${newVersion}"`);
+  if (exec(`git rev-parse refs/tags/${tag}^{}`) !== generated || exec('git rev-parse HEAD') !== generated) {
+    throw new Error('Release tag mismatch');
+  }
+  exec(`git push --atomic origin HEAD refs/tags/${tag}`);
   setOutput('released', 'true');
   setOutput('skip_bump', 'false');
   setOutput('new_version', newVersion);

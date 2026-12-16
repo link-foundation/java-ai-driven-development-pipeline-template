@@ -8,6 +8,7 @@
  *   bun scripts/bump-version.mjs --bump-type <major|minor|patch> [--dry-run]
  */
 
+import { getCurrentVersion, updatePomVersion } from './project-version.mjs';
 import { parseArgs as parseCommandLine } from 'node:util';
 
 import { readFileSync, writeFileSync, appendFileSync } from 'fs';
@@ -32,23 +33,6 @@ function parseArgs() {
   }
 
   return { bumpType, dryRun };
-}
-
-/**
- * Read the current version from pom.xml.
- * @param {string} pomPath - Path to pom.xml
- * @returns {string} Current version
- */
-function getCurrentVersion(pomPath) {
-  const content = readFileSync(pomPath, 'utf-8');
-
-  // Match the version tag in the project section (not in dependencies)
-  const match = content.match(/<project[^>]*>[\s\S]*?<version>([^<]+)<\/version>/);
-  if (!match) {
-    throw new Error('Could not find version in pom.xml');
-  }
-
-  return match[1];
 }
 
 /**
@@ -82,35 +66,6 @@ function bumpVersion(version, bumpType) {
   }
 
   return `${major}.${minor}.${patch}`;
-}
-
-/**
- * Update the version in pom.xml.
- * @param {string} pomPath - Path to pom.xml
- * @param {string} oldVersion - Current version
- * @param {string} newVersion - New version
- */
-function updatePomVersion(pomPath, oldVersion, newVersion) {
-  let content = readFileSync(pomPath, 'utf-8');
-
-  // Replace the first occurrence of the version (project version, not dependencies)
-  let replaced = false;
-  content = content.replace(
-    /(<project[^>]*>[\s\S]*?<version>)([^<]+)(<\/version>)/,
-    (match, before, version, after) => {
-      if (!replaced && version === oldVersion) {
-        replaced = true;
-        return `${before}${newVersion}${after}`;
-      }
-      return match;
-    }
-  );
-
-  if (!replaced) {
-    throw new Error('Could not update version in pom.xml');
-  }
-
-  writeFileSync(pomPath, content);
 }
 
 /**

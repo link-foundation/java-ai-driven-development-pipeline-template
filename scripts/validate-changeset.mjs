@@ -99,7 +99,7 @@ function hasSourceChanges(changedFiles) {
  */
 function validateChangesetFile(filePath) {
   try {
-    const content = readFileSync(filePath, 'utf-8');
+    const content = readFileSync(filePath, 'utf-8').replace(/\r\n/g, '\n');
 
     // Check if changeset has the correct format with frontmatter
     const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
