@@ -88,14 +88,14 @@
         <build.groovy-templates.version>6.0.1</build.groovy-templates.version>
         <build.groovy-xml.version>6.0.1</build.groovy-xml.version>
         <build.doxia-core.version>2.2.0</build.doxia-core.version>
-        <build.doxia-integration-tools.version>2.1.0</build.doxia-integration-tools.version>
+        <build.doxia-integration-tools.version>2.2.0</build.doxia-integration-tools.version>
         <build.doxia-module-apt.version>2.2.0</build.doxia-module-apt.version>
         <build.doxia-module-xdoc.version>2.2.0</build.doxia-module-xdoc.version>
         <build.doxia-module-xhtml5.version>2.2.0</build.doxia-module-xhtml5.version>
         <build.doxia-sink-api.version>2.2.0</build.doxia-sink-api.version>
-        <build.doxia-site-model.version>2.1.0</build.doxia-site-model.version>
-        <build.doxia-site-renderer.version>2.1.0</build.doxia-site-renderer.version>
-        <build.doxia-skin-model.version>2.1.0</build.doxia-skin-model.version>
+        <build.doxia-site-model.version>2.2.0</build.doxia-site-model.version>
+        <build.doxia-site-renderer.version>2.2.0</build.doxia-site-renderer.version>
+        <build.doxia-skin-model.version>2.2.0</build.doxia-skin-model.version>
         <build.maven-reporting-api.version>4.1.0</build.maven-reporting-api.version>
         <build.maven-resolver-api.version>2.0.26</build.maven-resolver-api.version>
         <build.maven-resolver-util.version>2.0.26</build.maven-resolver-util.version>
@@ -104,28 +104,28 @@
         <build.maven-shared-utils.version>3.5.0</build.maven-shared-utils.version>
         <build.wagon-provider-api.version>3.5.3</build.wagon-provider-api.version>
         <build.maven-archiver.version>3.6.6</build.maven-archiver.version>
-        <build.velocity-engine-core.version>2.4.1</build.velocity-engine-core.version>
+        <build.velocity-engine-core.version>2.5</build.velocity-engine-core.version>
         <build.bcpg-jdk18on.version>1.87</build.bcpg-jdk18on.version>
         <build.bcprov-jdk18on.version>1.87</build.bcprov-jdk18on.version>
         <build.bcutil-jdk18on.version>1.87</build.bcutil-jdk18on.version>
         <build.jaxen.version>2.1.0</build.jaxen.version>
         <build.checker-qual.version>4.5.0</build.checker-qual.version>
-        <build.plexus-archiver.version>4.16.0</build.plexus-archiver.version>
-        <build.plexus-build-api.version>1.4.0</build.plexus-build-api.version>
-        <build.plexus-classworlds.version>2.12.1</build.plexus-classworlds.version>
-        <build.plexus-compiler-api.version>2.18.1</build.plexus-compiler-api.version>
-        <build.plexus-compiler-javac.version>2.18.1</build.plexus-compiler-javac.version>
-        <build.plexus-compiler-manager.version>2.18.1</build.plexus-compiler-manager.version>
+        <build.plexus-archiver.version>4.16.1</build.plexus-archiver.version>
+        <build.plexus-build-api.version>1.5.0</build.plexus-build-api.version>
+        <build.plexus-classworlds.version>2.12.2</build.plexus-classworlds.version>
+        <build.plexus-compiler-api.version>2.19.0</build.plexus-compiler-api.version>
+        <build.plexus-compiler-javac.version>2.19.0</build.plexus-compiler-javac.version>
+        <build.plexus-compiler-manager.version>2.19.0</build.plexus-compiler-manager.version>
         <build.plexus-component-annotations.version>2.2.0</build.plexus-component-annotations.version>
-        <build.plexus-i18n.version>1.2.0</build.plexus-i18n.version>
-        <build.plexus-interactivity-api.version>1.6.0</build.plexus-interactivity-api.version>
-        <build.plexus-interpolation.version>1.30.0</build.plexus-interpolation.version>
-        <build.plexus-io.version>3.8.1</build.plexus-io.version>
-        <build.plexus-java.version>1.7.0</build.plexus-java.version>
-        <build.plexus-resources.version>1.4.1</build.plexus-resources.version>
-        <build.plexus-utils.version>4.2.0</build.plexus-utils.version>
-        <build.plexus-velocity.version>2.4.0</build.plexus-velocity.version>
-        <build.plexus-xml.version>4.2.1</build.plexus-xml.version>
+        <build.plexus-i18n.version>1.2.1</build.plexus-i18n.version>
+        <build.plexus-interactivity-api.version>1.6.1</build.plexus-interactivity-api.version>
+        <build.plexus-interpolation.version>1.30.1</build.plexus-interpolation.version>
+        <build.plexus-io.version>3.8.3</build.plexus-io.version>
+        <build.plexus-java.version>1.7.1</build.plexus-java.version>
+        <build.plexus-resources.version>1.4.2</build.plexus-resources.version>
+        <build.plexus-utils.version>4.3.0</build.plexus-utils.version>
+        <build.plexus-velocity.version>2.4.1</build.plexus-velocity.version>
+        <build.plexus-xml.version>4.2.2</build.plexus-xml.version>
         <build.org.eclipse.jgit.version>7.8.1.202611041320-r</build.org.eclipse.jgit.version>
         <build.kotlin-stdlib.version>2.5.0</build.kotlin-stdlib.version>
         <build.kotlin-stdlib-jdk7.version>2.5.0</build.kotlin-stdlib-jdk7.version>
