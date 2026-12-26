@@ -172,7 +172,7 @@ test('all jobs report to the aggregate and every writer requires a successful au
     for (const status of ['success', 'failure', 'skipped', 'cancelled']) {
       assert.equal(status === required, status === 'success');
     }
-    if (name !== 'changeset-pr') assert.match(job, /cmp --[\s\S]+gh release edit "\$TAG" --draft=false/);
+    if (name !== 'changeset-pr') assert.match(job, /cmp --[\s\S]+bun scripts\/publish-github-release\.mjs "\$TAG"/);
   }
   assert.match(jobs, /!cancelled\(\) && \(github.event_name == 'workflow_dispatch' \|\|\s+\(needs.detect-changes.result == 'success'/);
   assert.match(jobs, /needs.lint.result == 'success' \|\| \(github.event_name == 'pull_request' && needs.lint.result == 'skipped'\)\) && needs.test.result == 'success'/);
