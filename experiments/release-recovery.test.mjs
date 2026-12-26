@@ -42,7 +42,7 @@ function fixture(t, { status = 1, stderr = 'release not found\n', tagged = true 
     GITHUB_OUTPUT: join(cwd, 'output'),
     GITHUB_REPOSITORY: 'example/repository',
     GH_TEST_LOG: join(cwd, 'gh-calls'),
-    GH_TEST_STDOUT: JSON.stringify({ tagName: 'v1.2.3', isDraft: false,
+    GH_TEST_STDOUT: JSON.stringify({ tagName: 'v1.2.3', isDraft: false, isPrerelease: false,
       assets: ['', '-sources', '-javadoc'].map(suffix => ({ name: `my-package-1.2.3${suffix}.jar`, state: 'uploaded', size: 5 })) }),
     GH_TEST_STATUS: String(status),
     GH_TEST_STDERR: stderr,
@@ -66,7 +66,7 @@ for (const [name, status, stderr, tagged, released] of cases) {
     assert.equal(f.git('rev-parse', 'HEAD'), before, 'recovery must not commit');
     assert.equal(readFileSync(join(f.cwd, 'pom.xml'), 'utf8'), '<project><version>1.2.3</version></project>\n');
     assert.equal(f.git('tag'), tagged ? 'v1.2.3' : '', 'recovery must not create tags');
-    if (tagged) assert.deepEqual(f.calls()[0]?.args, ['release', 'view', 'v1.2.3', '--json', 'tagName,isDraft,assets', '--repo', 'example/repository']);
+    if (tagged) assert.deepEqual(f.calls()[0]?.args, ['release', 'view', 'v1.2.3', '--json', 'tagName,isDraft,isPrerelease,assets', '--repo', 'example/repository']);
     if (released === 'true') {
       assert.equal(f.outputs().skip_bump, 'true');
       assert.equal(f.outputs().new_version, '1.2.3');
@@ -223,7 +223,7 @@ for (const mode of ['changeset', 'instant']) {
 test('retry a draft or published page after a failed JAR upload', t => {
   const f = fixture(t, { status: 0, stderr: '' });
   for (const isDraft of [true, false]) {
-    const page = { tagName: 'v1.2.3', isDraft, assets: [{ name: 'my-package-1.2.3.jar', state: 'uploaded', size: 10 }] };
+    const page = { tagName: 'v1.2.3', isDraft, isPrerelease: false, assets: [{ name: 'my-package-1.2.3.jar', state: 'uploaded', size: 10 }] };
     const env = { GH_TEST_STDOUT: JSON.stringify(page) };
     const retry = f.run('version-and-commit.mjs', ['--mode', 'changeset'], env);
     assert.equal(retry.status, 0, retry.stderr);
@@ -279,4 +279,39 @@ test('mixed invalid changesets preserve all input bytes and CRLF notes survive c
   rmSync(bad);
   assert.equal(f.run('collect-changelog.mjs').status, 0);
   assert.match(readFileSync(log, 'utf8'), /CRLF fix\n\n## \[previous\]/);
+});
+
+function releasePage(version, isPrerelease, size = 42) {
+  return JSON.stringify({
+    tagName: `v${version}`, isDraft: false, isPrerelease,
+    assets: ['', '-sources', '-javadoc'].map(suffix => ({
+      name: `my-package-${version}${suffix}.jar`, state: 'uploaded', size,
+    })),
+  });
+}
+
+test('recover staged stable releases and reject malformed JAR sizes', t => {
+  const f = fixture(t, { status: 0, stderr: '' });
+  for (const page of [releasePage('1.2.3', true), releasePage('1.2.3', undefined),
+    ...['42', 1.5, 0, Number.MAX_SAFE_INTEGER + 1].map(size => releasePage('1.2.3', false, size))]) {
+    const result = f.run('version-and-commit.mjs', ['--mode', 'changeset'], { GH_TEST_STDOUT: page });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(f.outputs().skip_bump, 'true', page);
+    assert.equal(f.outputs().released, 'true', page);
+  }
+});
+
+test('publish verifies the exact tag and refuses a still-staged stable release', t => {
+  const f = fixture(t, { status: 0, stderr: '' });
+  for (const [version, prerelease, expected] of [
+    ['1.2.3', true, 1], ['1.2.3+build-1', false, 0], ['1.2.3-rc.1', true, 0],
+  ]) {
+    const tag = `v${version}`;
+    const result = f.run('publish-github-release.mjs', [tag], { GH_TEST_STDOUT: releasePage(version, prerelease) });
+    assert.equal(result.status, expected, result.stderr);
+    const [edit, view] = f.calls().slice(-2);
+    assert.deepEqual(edit.args.slice(0, 4), ['release', 'edit', tag, '--draft=false']);
+    assert.ok(edit.args.includes(`--prerelease=${version === '1.2.3-rc.1'}`));
+    assert.deepEqual(view.args.slice(0, 3), ['release', 'view', tag]);
+  }
 });

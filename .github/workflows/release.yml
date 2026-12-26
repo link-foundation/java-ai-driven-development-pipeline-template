@@ -372,7 +372,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
-          gh release edit "$TAG" --draft=false
+          bun scripts/publish-github-release.mjs "$TAG"
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -474,7 +474,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
-          gh release edit "$TAG" --draft=false
+          bun scripts/publish-github-release.mjs "$TAG"
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -561,7 +561,7 @@ jobs:
             test -f "$downloaded"
             cmp -- "$artifact" "$downloaded"
           done
-          gh release edit "$TAG" --draft=false
+          bun scripts/publish-github-release.mjs "$TAG"
           echo "Verified that every release JAR is downloadable and byte-identical."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
