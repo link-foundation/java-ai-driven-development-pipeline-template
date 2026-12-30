@@ -4,8 +4,8 @@ name: Rerun Unacquired Jobs
 # (issue #16), using scripts/rerun-unacquired.mjs. A macOS leg that waits for
 # capacity and is then cancelled with "The job was not acquired by Runner of type
 # hosted even after multiple attempts" ran no code, yet it skips the build and
-# release gates. Jobs that ran steps and failed are never re-run; at most two
-# re-runs happen (attempts 2 and 3), then the job fails with the manual command.
+# release gates. Only a proven prerequisite failure in pipeline-status may
+# accompany these jobs. After two retries the helper gives a manual command.
 #
 # workflow_run is safe here: this workflow checks out only the default branch,
 # runs nothing from the triggering run, reads that run through the API, and can

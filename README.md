@@ -204,8 +204,12 @@ A changeset run without fragments repairs an incomplete release from its tag.
 When GitHub cannot assign a hosted runner (most often macOS arm64), the job is
 cancelled with "The job was not acquired by Runner of type hosted" before any
 step runs, which skips the build and release gates. `rerun-unacquired.yml`
-detects exactly those jobs (no runner, no steps, that annotation) and re-runs
-the failed jobs up to twice; jobs that ran and failed are never re-run. After
+checks the complete attempt and retries up to twice while it is still the
+latest run for that workflow, branch and event. Each failure or cancellation
+must match the runner diagnostic, except for a failed `pipeline-status` step
+that explicitly reports a prerequisite failure. For mixed failures, inspect
+the original attempt and retry only the affected job with
+`gh run rerun <run-id> --job <job-id>` once capacity returns. After
 the third attempt it fails with a "Hosted runner not acquired" error and the
 `gh run rerun <run-id> --failed` command to run once capacity returns.
 
