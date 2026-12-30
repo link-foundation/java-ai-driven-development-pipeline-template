@@ -637,4 +637,9 @@ jobs:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
           echo "$RESULTS"
-          jq -e 'all(.[]; . == "success" or . == "skipped")' <<< "$RESULTS"
+          passed=$(jq -r 'all(.[]; . == "success" or . == "skipped")' <<< "$RESULTS")
+          if [[ "$passed" == false ]]; then
+            echo "::error::A pipeline prerequisite failed or was cancelled."
+            exit 1
+          fi
+          [[ "$passed" == true ]]
